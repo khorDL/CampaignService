@@ -1,0 +1,7 @@
+recipientId,email,phone
+good-001,good@example.com,+60111111111
+bad-phone,x@example.com,not-a-phone
+no-phone,y@example.com,
+good-002,good2@example.com,+60122222222
+good-001,good@example.com,+60111111111
+,missing-id@example.com,+60133333333

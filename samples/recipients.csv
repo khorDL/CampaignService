@@ -1,0 +1,5 @@
+recipientId,email,phone
+cust-001,alice@example.com,+60 12-345 6789
+cust-002,bob@example.com,+60198765432
+cust-003,carol@example.com,+6581234567
+cust-004,dave@example.com,+60198765433
