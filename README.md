@@ -71,14 +71,29 @@ Every endpoint except `/actuator/**` and `/provider/**` needs the `X-Tenant-Id` 
 ./mvnw test -Dtest=DeliveryWorkerIntegrationTest   # a single class
 ```
 
-## Troubleshooting
+## Postman
 
-| Problem | Fix |
-|---|---|
-| Port 8080 already in use | Stop the other process. On Windows PowerShell: `Stop-Process -Id (Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess -Force` |
-| Changes to settings don't take effect | Restart the app; there is no hot reload |
-| `422` when creating Globex campaigns | Its quota (10 campaigns / 500 messages) is used up. Reset with `docker compose down -v` |
-| Second identical campaign shows all `SKIPPED` | That's the 5-minute deduplication rule. Change the template text. |
-| SMS/PUSH jobs stay `PENDING` at night | That's the quiet-hours rule (22:00-08:00, recipient's time). Use `transactional=true` or EMAIL. |
-| Postman `ENOENT` for the CSV file | Set Postman's working directory to the project folder |
-| Tests fail to start | Docker isn't running (Testcontainers needs it) |
+Import `postman/campaign-api.postman_collection.json`. The collection variables `baseUrl`, `acmeTenant` and `globexTenant` are already set, and `campaignId` is filled in automatically when you run a **Create campaign** request.
+
+There are 11 methods to try. The collection also includes extra copies of some requests that show the error cases (401, 400, 404).
+
+| # | Method | Path | What to focus on |
+|---|---|---|---|
+| 1 | POST | `/campaigns` | **Header** `X-Tenant-Id`. **Body** `form-data`: `file` (type *File*, pick `samples/recipients.csv`), `name`, `channel` (`EMAIL` / `SMS` / `PUSH`), `template`; optional `scheduleTime`, `transactional`. Returns `202`; copy `campaignId` from the response. |
+| 2 | GET | `/campaigns` | **Header** `X-Tenant-Id`. **Query params** (all optional): `status`, `channel`, `search`, `page`, `size` (max 100), `sort=createdAt,desc`. |
+| 3 | GET | `/campaigns/{id}` | **Header** `X-Tenant-Id`. **Path** `id` = the `campaignId`. Another tenant's id returns `404`. |
+| 4 | POST | `/campaigns/{id}/retry-failures` | **Header** `X-Tenant-Id`. **Path** `id`. No body. `409` if the campaign hasn't started yet. |
+| 5 | POST | `/suppressions` | **Header** `X-Tenant-Id` and `Content-Type: application/json`. **Body** `{"recipientId":"cust-001","channel":"SMS"}`. `201` the first time, `200` after that. |
+| 6 | GET | `/suppressions` | **Header** `X-Tenant-Id`. |
+| 7 | DELETE | `/suppressions` | **Header** `X-Tenant-Id`. **Query params** `recipientId` and `channel` (both required). Returns `204`. |
+| 8 | POST | `/provider/email/send` | **No** `X-Tenant-Id`. **Header** `Idempotency-Key` (required, change it on every call) and `Content-Type: application/json`. **Body** `{"to":"a@b.com","message":"Hi"}`. |
+| 9 | POST | `/provider/sms/send` | Same as #8, with `"to":"+60123456789"`. |
+| 10 | POST | `/provider/push/send` | Same as #8, with `"to":"+60123456789"`. |
+| 11 | GET | `/actuator/health` | No headers. Expect `{"status":"UP"}`. |
+
+**Common responses:**
+- **`401`:** the `X-Tenant-Id` header is missing or the tenant is unknown.
+- **`400`:** the tenant id is malformed, the channel is invalid, or the CSV is bad.
+- **`422`:** the credit limit was hit. Globex allows only 10 campaigns / 500 messages; reset with `docker compose down -v`.
+- **Provider calls:** `429` or `5xx` are normal, because the simulator is rate-limited and fails 15-25% of the time. Sending the same `Idempotency-Key` again returns `"duplicate": true`.
+- **`ENOENT` for the CSV:** re-select the file in the **Body** tab, or set Postman's working directory to the project folder.
